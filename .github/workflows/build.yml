@@ -90,6 +90,11 @@ jobs:
           cp "$GITHUB_WORKSPACE/devicetree/kernel-configs/lineageos_d955_defconfig" "$K/arch/arm/configs/"
           sed -i 's/^HOSTCFLAGS   = -Wall/HOSTCFLAGS   = -fcommon -Wall/' "$K/Makefile"
           printf '#!/bin/sh\nexec "$@"\n' > "$K/scripts/gcc-wrapper.py"; chmod +x "$K/scripts/gcc-wrapper.py"
+          # board-8974-z-open-com.c is a stale 89-line stub without a machine record ("no machine record defined"):
+          # build the maintained Z board file (the F340L one, same hardware) with the D955's own gpiomux table
+          sed -i 's/^obj-\$(CONFIG_MACH_MSM8974_Z_OPEN_COM) += board-8974-z-open-com.o /obj-$(CONFIG_MACH_MSM8974_Z_OPEN_COM) += board-8974-z-kr.o /' \
+            "$K/arch/arm/mach-msm/lge/8974-g2/Makefile"
+          grep -n 'Z_OPEN_COM' "$K/arch/arm/mach-msm/lge/8974-g2/Makefile"
           grep -n '^HOSTCFLAGS' "$K/Makefile"
 
       - name: Java 8 TLS for Jack
