@@ -113,9 +113,12 @@ jobs:
           unset ANDROID_HOME ANDROID_SDK_ROOT
           export PATH="/opt/py2/bin:$PATH" JAVA_HOME="${JAVA_HOME_8_X64:?}" LC_ALL=C ALLOW_MISSING_DEPENDENCIES=true
           export ANDROID_JAVA_HOME="$JAVA_HOME" JACK_SERVER_VM_ARGUMENTS="-Dfile.encoding=UTF-8 -XX:+TieredCompilation -Xmx4g"
+          # Keep the runner agent alive under memory pressure, and log memory every minute
+          for p in $(pgrep -f 'Runner.(Listener|Worker)'); do echo -1000 | sudo tee /proc/$p/oom_score_adj >/dev/null; done
+          ( while sleep 60; do echo "[mem] $(date -u +%H:%M) $(free -m | awk '/Mem:/{print "used="$3" avail="$7} /Swap:/{print "swap="$3}' | tr '\n' ' ')"; done ) &
           source build/envsetup.sh
           lunch lineage_d955-userdebug
-          if [ "${{ inputs.target }}" = full ]; then make -j"$(nproc)" bacon; else make -j"$(nproc)" recoveryimage bootimage; fi
+          if [ "${{ inputs.target }}" = full ]; then make -j3 bacon; else make -j"$(nproc)" recoveryimage bootimage; fi
           rc=$?
           echo "make exit code: $rc"
           ls -la out/target/product/d955/ || true
