@@ -1,0 +1,9 @@
+#
+# System.prop for D955 (LG G FLEX)
+#
+
+# RIL
+telephony.lteOnGsmDevice=1
+
+# Dispaly
+ro.sf.lcd_density=320

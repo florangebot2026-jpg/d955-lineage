@@ -1,0 +1,123 @@
+name: Build LineageOS 15.1 (d955)
+
+on:
+  workflow_dispatch:
+    inputs:
+      target:
+        description: "recovery = recovery.img + boot.img only (quick test); full = flashable ROM zip"
+        type: choice
+        options: [recovery, full]
+        default: recovery
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 355
+    env:
+      DEBIAN_FRONTEND: noninteractive
+    steps:
+      - name: Runner size
+        run: nproc; free -g; df -h /
+
+      - uses: actions/checkout@v4
+        with:
+          path: devicetree
+
+      - name: Free disk space and add swap
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL \
+            /opt/hostedtoolcache/Java_Adopt_jdk /usr/local/share/boost /usr/share/swift /usr/local/lib/node_modules || true
+          sudo swapoff -a || true
+          sudo rm -f /mnt/swapfile /swapfile
+          sudo fallocate -l 12G /mnt/swapfile && sudo chmod 600 /mnt/swapfile && sudo mkswap /mnt/swapfile && sudo swapon /mnt/swapfile
+          free -g; df -h / /mnt
+
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            git curl ca-certificates gnupg bc bison flex gperf build-essential zip unzip \
+            zlib1g-dev libncurses5 libncurses5-dev libtinfo5 libxml2-utils xsltproc libssl-dev \
+            dosfstools mtools rsync libc6-i386 lib32z1 lib32stdc++6 gcc-multilib g++-multilib libc6-dev-i386 \
+            lib32ncurses5-dev lib32readline-dev squashfs-tools pngcrush schedtool libsdl1.2-dev lz4 lzma imagemagick
+
+      - name: Python 2.7
+        run: |
+          source /usr/share/miniconda/etc/profile.d/conda.sh
+          conda create -y -p /opt/py2 python=2.7
+          ln -sf /opt/py2/bin/python2.7 /opt/py2/bin/python2
+
+      - name: repo tool
+        run: |
+          mkdir -p "$HOME/bin"
+          curl -sSL https://storage.googleapis.com/git-repo-downloads/repo -o "$HOME/bin/repo-real"
+          printf '#!/bin/sh\nexec python3 %s "$@"\n' "$HOME/bin/repo-real" > "$HOME/bin/repo"
+          chmod a+rx "$HOME/bin/repo" "$HOME/bin/repo-real"
+          echo "$HOME/bin" >> "$GITHUB_PATH"
+          git config --global user.name ci; git config --global user.email ci@users.noreply.github.com
+          git config --global color.ui false; git config --global --add safe.directory '*'
+
+      - name: Sync LineageOS 15.1
+        run: |
+          repo init -u https://github.com/LineageOS/android.git -b lineage-15.1 --git-lfs --no-clone-bundle --depth=1
+          mkdir -p .repo/local_manifests
+          cp "$GITHUB_WORKSPACE/devicetree/local_manifests/d955.xml" .repo/local_manifests/
+          repo sync -c -j"$(nproc)" --force-sync --no-clone-bundle --no-tags
+          df -h /
+
+      - name: Add d955 tree, kernel config and kernel fixes
+        run: |
+          mkdir -p device/lge
+          cp -a "$GITHUB_WORKSPACE/devicetree/device/lge/d955" device/lge/
+          K=kernel/lge/msm8974
+          cp "$GITHUB_WORKSPACE/devicetree/kernel-configs/lineageos_d955_defconfig" "$K/arch/arm/configs/"
+          sed -i 's/^HOSTCFLAGS   = -Wall/HOSTCFLAGS   = -fcommon -Wall/' "$K/Makefile"
+          printf '#!/bin/sh\nexec "$@"\n' > "$K/scripts/gcc-wrapper.py"; chmod +x "$K/scripts/gcc-wrapper.py"
+          grep -n '^HOSTCFLAGS' "$K/Makefile"
+
+      - name: Java 8 TLS for Jack
+        run: |
+          JH="${JAVA_HOME_8_X64:?}"; SEC="$JH/jre/lib/security/java.security"; [ -f "$SEC" ] || SEC="$JH/conf/security/java.security"
+          sudo sed -i 's/TLSv1, TLSv1\.1, //g; s/, TLSv1, TLSv1\.1//g' "$SEC"
+
+      - name: Build
+        run: |
+          set +e
+          unset ANDROID_HOME ANDROID_SDK_ROOT
+          export PATH="/opt/py2/bin:$PATH" JAVA_HOME="${JAVA_HOME_8_X64:?}" LC_ALL=C ALLOW_MISSING_DEPENDENCIES=true
+          export ANDROID_JAVA_HOME="$JAVA_HOME" JACK_SERVER_VM_ARGUMENTS="-Dfile.encoding=UTF-8 -XX:+TieredCompilation -Xmx4g"
+          source build/envsetup.sh
+          lunch lineage_d955-userdebug
+          if [ "${{ inputs.target }}" = full ]; then make -j"$(nproc)" bacon; else make -j"$(nproc)" recoveryimage bootimage; fi
+          rc=$?
+          echo "make exit code: $rc"
+          ls -la out/target/product/d955/ || true
+          exit $rc
+
+      - name: Check the resolved kernel config
+        if: always()
+        run: |
+          C=out/target/product/d955/obj/KERNEL_OBJ/.config
+          [ -f "$C" ] || { echo "no kernel .config"; exit 0; }
+          grep -E 'MACH_MSM8974_Z_(OPEN_COM|KR|LGU)|DTS_TARGET|BQ24192|LEDS_LP5521|RD_LZMA' "$C"
+          grep -q '^CONFIG_MACH_MSM8974_Z_OPEN_COM=y' "$C" || { echo "Z_OPEN_COM did not survive"; exit 1; }
+
+      - name: Collect
+        if: always()
+        run: |
+          mkdir -p "$GITHUB_WORKSPACE/artifacts"; OUT=out/target/product/d955
+          for f in boot.img recovery.img; do [ -f "$OUT/$f" ] && cp -v "$OUT/$f" "$GITHUB_WORKSPACE/artifacts/"; done
+          cp -v "$OUT"/lineage-*.zip "$GITHUB_WORKSPACE/artifacts/" 2>/dev/null || true
+          cd "$GITHUB_WORKSPACE/artifacts" && ls -l && (sha256sum * > SHA256SUMS || true)
+          for f in boot.img recovery.img; do [ -f "$f" ] && { printf '%s tail: ' "$f"; tail -c 16 "$f" | xxd -p; }; done
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: d955-${{ inputs.target }}
+          path: ${{ github.workspace }}/artifacts/
+          if-no-files-found: warn
+          retention-days: 5

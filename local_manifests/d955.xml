@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- LineageOS 15.1 for the LG G Flex D955 (zee, open_com). Trees from lge-devs; device/lge/d955 is copied from this repo. -->
+<manifest>
+  <remote name="lge-devs" fetch="https://github.com/lge-devs/" revision="lineage-15.1" />
+  <remote name="ln"       fetch="https://github.com/LineageOS/" revision="lineage-15.1" />
+
+  <project name="android_device_lge_z-common" path="device/lge/z-common" remote="lge-devs" />
+  <project name="android_kernel_lge_msm8974"  path="kernel/lge/msm8974"  remote="lge-devs" />
+  <project name="proprietary_vendor_lge_zee"  path="vendor/lge"          remote="lge-devs" />
+
+  <project name="android_device_qcom_common"                path="device/qcom/common"                 remote="ln" />
+  <project name="android_external_stlport"                  path="external/stlport"                   remote="ln" />
+  <project name="android_external_sony_boringssl-compat"    path="external/sony/boringssl-compat"     remote="ln" />
+  <project name="android_packages_apps_FlipFlap"            path="packages/apps/FlipFlap"             remote="ln" />
+  <project name="android_packages_resources_devicesettings" path="packages/resources/devicesettings"  remote="ln" />
+</manifest>
