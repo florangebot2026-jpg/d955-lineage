@@ -95,6 +95,10 @@ jobs:
           sed -i 's/^obj-\$(CONFIG_MACH_MSM8974_Z_OPEN_COM) += board-8974-z-open-com.o /obj-$(CONFIG_MACH_MSM8974_Z_OPEN_COM) += board-8974-z-kr.o /' \
             "$K/arch/arm/mach-msm/lge/8974-g2/Makefile"
           grep -n 'Z_OPEN_COM' "$K/arch/arm/mach-msm/lge/8974-g2/Makefile"
+          # open_com's camera dtsi redefines the label eeprom0, already in msm8974-lge-camera.dtsi (dtc: duplicate_label):
+          # use the F340L camera dtsi (same IMX135 camera), which LineageOS builds
+          Z="$K/arch/arm/boot/dts/lge/msm8974-z"
+          cp "$Z/msm8974-z-kr/msm8974-z-kr-camera.dtsi" "$Z/msm8974-z-open_com/msm8974-z-open_com-camera.dtsi"
           grep -n '^HOSTCFLAGS' "$K/Makefile"
 
       - name: Java 8 TLS for Jack
