@@ -19,21 +19,30 @@ jobs:
     env:
       DEBIAN_FRONTEND: noninteractive
     steps:
-      - name: Runner size
-        run: nproc; free -g; df -h /
+      - name: Runner size (before)
+        run: nproc; free -g; df -h
+
+      - name: Remove preinstalled tools
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL \
+            /opt/hostedtoolcache/Java_Adopt_jdk /usr/local/share/boost /usr/share/swift /usr/local/lib/node_modules \
+            /usr/local/share/powershell /usr/local/share/chromium /opt/microsoft /opt/google || true
+          sudo docker image prune -a -f >/dev/null 2>&1 || true
+
+      # One LVM volume over the free space of / and /mnt, mounted at the workspace, with swap on it
+      - uses: easimon/maximize-build-space@v10
+        with:
+          root-reserve-mb: 6144
+          temp-reserve-mb: 1024
+          swap-size-mb: 8192
+          build-mount-path: ${{ github.workspace }}
+
+      - name: Runner size (after)
+        run: free -g; df -h / "$GITHUB_WORKSPACE"
 
       - uses: actions/checkout@v4
         with:
           path: devicetree
-
-      - name: Free disk space and add swap
-        run: |
-          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL \
-            /opt/hostedtoolcache/Java_Adopt_jdk /usr/local/share/boost /usr/share/swift /usr/local/lib/node_modules || true
-          sudo swapoff -a || true
-          sudo rm -f /mnt/swapfile /swapfile
-          sudo fallocate -l 12G /mnt/swapfile && sudo chmod 600 /mnt/swapfile && sudo mkswap /mnt/swapfile && sudo swapon /mnt/swapfile
-          free -g; df -h / /mnt
 
       - name: Install build dependencies
         run: |
@@ -43,6 +52,9 @@ jobs:
             zlib1g-dev libncurses5 libncurses5-dev libtinfo5 libxml2-utils xsltproc libssl-dev \
             dosfstools mtools rsync libc6-i386 lib32z1 lib32stdc++6 gcc-multilib g++-multilib libc6-dev-i386 \
             lib32ncurses5-dev lib32readline-dev squashfs-tools pngcrush schedtool libsdl1.2-dev lz4 lzma imagemagick
+
+      - name: Source folder
+        run: mkdir -p "$GITHUB_WORKSPACE/src"
 
       - name: Python 2.7
         run: |
@@ -61,6 +73,7 @@ jobs:
           git config --global color.ui false; git config --global --add safe.directory '*'
 
       - name: Sync LineageOS 15.1
+        working-directory: ${{ github.workspace }}/src
         run: |
           repo init -u https://github.com/LineageOS/android.git -b lineage-15.1 --git-lfs --no-clone-bundle --depth=1
           mkdir -p .repo/local_manifests
@@ -69,6 +82,7 @@ jobs:
           df -h /
 
       - name: Add d955 tree, kernel config and kernel fixes
+        working-directory: ${{ github.workspace }}/src
         run: |
           mkdir -p device/lge
           cp -a "$GITHUB_WORKSPACE/devicetree/device/lge/d955" device/lge/
@@ -84,6 +98,7 @@ jobs:
           sudo sed -i 's/TLSv1, TLSv1\.1, //g; s/, TLSv1, TLSv1\.1//g' "$SEC"
 
       - name: Build
+        working-directory: ${{ github.workspace }}/src
         run: |
           set +e
           unset ANDROID_HOME ANDROID_SDK_ROOT
@@ -98,6 +113,7 @@ jobs:
           exit $rc
 
       - name: Check the resolved kernel config
+        working-directory: ${{ github.workspace }}/src
         if: always()
         run: |
           C=out/target/product/d955/obj/KERNEL_OBJ/.config
@@ -106,9 +122,10 @@ jobs:
           grep -q '^CONFIG_MACH_MSM8974_Z_OPEN_COM=y' "$C" || { echo "Z_OPEN_COM did not survive"; exit 1; }
 
       - name: Collect
+        working-directory: ${{ github.workspace }}/src
         if: always()
         run: |
-          mkdir -p "$GITHUB_WORKSPACE/artifacts"; OUT=out/target/product/d955
+          mkdir -p "$GITHUB_WORKSPACE/artifacts"; OUT=$PWD/out/target/product/d955
           for f in boot.img recovery.img; do [ -f "$OUT/$f" ] && cp -v "$OUT/$f" "$GITHUB_WORKSPACE/artifacts/"; done
           cp -v "$OUT"/lineage-*.zip "$GITHUB_WORKSPACE/artifacts/" 2>/dev/null || true
           cd "$GITHUB_WORKSPACE/artifacts" && ls -l && (sha256sum * > SHA256SUMS || true)
