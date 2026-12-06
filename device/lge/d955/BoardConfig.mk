@@ -27,6 +27,5 @@ Z_DTS_TARGET := msm8974-z-open_com
 # The recovery ramdisk is LZMA-compressed so the image fits the 16 MiB recovery partition
 LZMA_RAMDISK_TARGETS := recovery
 
-# TEMPORARY bring-up debugging: adb on and unauthenticated from boot, SELinux permissive. Remove once the ROM boots.
+# TEMPORARY bring-up debugging: SELinux permissive (docker/build.sh DEBUG_BOOT=1 also turns adb on). Remove once the ROM boots.
 BOARD_KERNEL_CMDLINE += androidboot.selinux=permissive
-ADDITIONAL_DEFAULT_PROPERTIES += ro.adb.secure=0 persist.sys.usb.config=mtp,adb

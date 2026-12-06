@@ -41,8 +41,21 @@ if [ "$STEP" = build ] || [ "$STEP" = all ]; then
   C=out/target/product/d955/obj/KERNEL_OBJ/.config
   [ -f "$C" ] && grep -E 'MACH_MSM8974_Z_(OPEN_COM|KR|LGU)=|DTS_TARGET' "$C"
   OUT=out/target/product/d955
+  if [ "${DEBUG_BOOT:-0}" = 1 ] && [ $rc = 0 ]; then
+    # Bring-up only: boot-debug.img = boot.img with adb on from boot and unauthenticated
+    log "debug boot image"
+    H=out/host/linux-x86/bin
+    sed -i 's/^ro.adb.secure=.*/ro.adb.secure=0/; s/^persist.sys.usb.config=.*/persist.sys.usb.config=mtp,adb/' $OUT/root/default.prop
+    grep -E '^(ro.adb.secure|persist.sys.usb.config)=' $OUT/root/default.prop
+    $H/mkbootfs -d $OUT/system $OUT/root | $H/minigzip > $OUT/ramdisk-debug.img
+    CMD=$(python3 -c 'import sys;print(open(sys.argv[1],"rb").read()[64:576].split(b"\0")[0].decode())' $OUT/boot.img)
+    $H/mkbootimg --kernel $OUT/kernel --ramdisk $OUT/ramdisk-debug.img --cmdline "$CMD" --base 0x00000000 --pagesize 2048 \
+      --ramdisk_offset 0x05000000 --tags_offset 0x00000100 --dt $OUT/dt.img --output $OUT/boot-debug.img || exit 1
+    python2 device/lge/z-common/releasetools/open_bump.py $OUT/boot-debug.img $OUT/boot-debug.img || exit 1
+    cp -v $OUT/boot-debug.img /artifacts/
+  fi
   for f in boot.img recovery.img; do [ -f "$OUT/$f" ] && cp -v "$OUT/$f" /artifacts/; done
-  cp -v "$OUT"/lineage-*.zip /artifacts/ 2>/dev/null
+  [ "$TARGET" = full ] && cp -v "$OUT"/lineage-*.zip /artifacts/ 2>/dev/null
   (cd /artifacts && sha256sum * > SHA256SUMS 2>/dev/null; ls -l)
   exit $rc
 fi
