@@ -34,7 +34,8 @@ if [ "$STEP" = build ] || [ "$STEP" = all ]; then
   MON=$!
   source build/envsetup.sh
   lunch lineage_d955-userdebug || exit 1
-  if [ "$TARGET" = full ]; then make -j"$(nproc)" bacon; else make -j"$(nproc)" recoveryimage bootimage; fi
+  # dex2oat aborts under Rosetta (it needs low-4GB mappings): skip host preopt, the phone compiles on first boot
+  if [ "$TARGET" = full ]; then make -j"$(nproc)" WITH_DEXPREOPT=false bacon; else make -j"$(nproc)" recoveryimage bootimage; fi
   rc=$?; kill $MON
   log "make exit code: $rc"
   C=out/target/product/d955/obj/KERNEL_OBJ/.config
