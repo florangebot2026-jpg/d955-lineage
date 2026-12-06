@@ -1,7 +1,7 @@
 #!/bin/bash
 # Runs inside the container. /src = named volume (sources + out), /devicetree = this repo (read-only), /artifacts = output folder on the Mac.
 # Usage: build.sh [sync|build|all] [full|recovery]
-set -uo pipefail
+set -o pipefail
 STEP="${1:-all}"; TARGET="${2:-full}"
 cd /src
 log() { echo "[$(date -u +%H:%M:%S)] $*"; }
